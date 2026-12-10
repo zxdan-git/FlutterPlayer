@@ -3,8 +3,9 @@ import 'dart:isolate';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:path/path.dart' as path;
+
+import 'sound_track.dart';
 
 const _audioExts = {'.mp3', '.wav', '.flac', '.ogg', '.m4a', '.aac'};
 
@@ -25,53 +26,23 @@ List<SoundTrack> _scanFolder(Uri dir) {
   return soundTracks;
 }
 
-class SoundTrack {
-  final String filePath;
-  final String title;
-  final String? artist;
-  final String? alum;
-  final Duration? duration;
-
-  SoundTrack(
-    this.filePath, {
-    required this.title,
-    this.artist,
-    this.alum,
-    this.duration,
-  });
-
-  factory SoundTrack.fromFile(String filePath) {
-    final defaultTitle = path.basenameWithoutExtension(filePath);
-    try {
-      final metaData = readMetadata(File(filePath), getImage: false);
-      return SoundTrack(
-        filePath,
-        title: (metaData.title?.trim().isNotEmpty ?? false)
-            ? metaData.title!
-            : defaultTitle,
-        artist: metaData.artist,
-        alum: metaData.album,
-        duration: metaData.duration,
-      );
-    } catch (_) {
-      return SoundTrack(filePath, title: defaultTitle);
-    }
-  }
-}
-
 class PlaylistController extends ChangeNotifier {
+  final VoidCallback onImport;
+
   final List<SoundTrack> _soundTracks = [];
   List<SoundTrack> get soundTracks => List.unmodifiable(_soundTracks);
 
-  int? _currentSelectionIndex;
-  int? get currentSelectionIndex => _currentSelectionIndex;
+  int _currentSelectionIndex = -1;
+  int? get currentSelectionIndex =>
+      _currentSelectionIndex < 0 ? null : _currentSelectionIndex;
 
-  SoundTrack? get currentSelection => _currentSelectionIndex == null
-      ? null
-      : _soundTracks[_currentSelectionIndex!];
+  SoundTrack? get currentSelection =>
+      _currentSelectionIndex < 0 ? null : _soundTracks[_currentSelectionIndex!];
 
   bool _loading = false;
   bool get loading => _loading;
+
+  PlaylistController({required this.onImport});
 
   Future<void> importFolder() async {
     final dir = await FilePicker.pickDirectory(
@@ -87,15 +58,29 @@ class PlaylistController extends ChangeNotifier {
       _soundTracks
         ..clear()
         ..addAll(foundTracks);
-      _currentSelectionIndex = _soundTracks.isEmpty ? null : 0;
+      _currentSelectionIndex = _soundTracks.isEmpty ? -1 : 0;
     } finally {
       _loading = false;
+      onImport();
       notifyListeners();
     }
   }
 
-  void select(int index) {
+  SoundTrack? select(int index) {
+    if (index < 0 || index >= _soundTracks.length) return null;
     _currentSelectionIndex = index;
     notifyListeners();
+    return _soundTracks[index];
   }
+
+  SoundTrack? next() => _soundTracks.isEmpty
+      ? null
+      : select((_currentSelectionIndex + 1) % _soundTracks.length);
+
+  SoundTrack? previous() => _soundTracks.isEmpty
+      ? null
+      : select(
+          (_soundTracks.length + _currentSelectionIndex - 1) %
+              _soundTracks.length,
+        );
 }

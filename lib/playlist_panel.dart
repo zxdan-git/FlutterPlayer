@@ -4,7 +4,12 @@ import 'playlist_controller.dart';
 
 class PlayListPanel extends StatelessWidget {
   final PlaylistController controller;
-  const PlayListPanel({super.key, required this.controller});
+  final void Function(int index) onSoundTrackTapped;
+  const PlayListPanel({
+    super.key,
+    required this.controller,
+    required this.onSoundTrackTapped,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +44,7 @@ class PlayListPanel extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         selected: i == controller.currentSelectionIndex,
-                        onTap: () => controller.select(i),
+                        onTap: () => onSoundTrackTapped(i),
                       );
                     },
                   ),

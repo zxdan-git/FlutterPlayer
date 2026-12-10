@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:player/player_controller.dart';
+import 'package:player/sound_track.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'dart:io';
@@ -9,18 +12,20 @@ import 'playlist_controller.dart';
 import 'playlist_panel.dart';
 import 'visal_area.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
     final window = WindowManager.instance.getCurrent();
 
     if (window != null) {
-      window.minimumSize = const Size(640, 480).toNative();
+      window.minimumSize = const Size(720, 480).toNative();
       window.setSize(const Size(1000, 680).toNative(), false);
       window.center();
       window.show();
     }
   }
+
+  await SoLoud.instance.init();
   runApp(PlayerApp());
 }
 
@@ -36,15 +41,41 @@ class PlayerApp extends StatelessWidget {
 class PlayerPage extends StatefulWidget {
   const PlayerPage({super.key});
   @override
-  State<PlayerPage> createState() => PlayerPageState();
+  State<PlayerPage> createState() => _PlayerPageState();
 }
 
-class PlayerPageState extends State<PlayerPage> {
-  final playlistController = PlaylistController();
+class _PlayerPageState extends State<PlayerPage> {
+  late final playlistController = PlaylistController(onImport: onMusicImported);
+  late final playerController = PlayerController(onSoundTrackEnd: _playNext);
+
+  void onMusicImported() {
+    final soundTrack = playlistController.currentSelection;
+    if (soundTrack != null) playerController.load(soundTrack);
+  }
+
+  void _playIndex(int i) {
+    final soundTrack = playlistController.select(i);
+    if (soundTrack != null) playerController.play(soundTrack);
+  }
+
+  void _playNext() {
+    final soundTrack = playlistController.next();
+    if (soundTrack != null) playerController.play(soundTrack);
+  }
+
+  void _playPrevious() {
+    if (playerController.position > const Duration(seconds: 3)) {
+      playerController.seek(Duration.zero);
+      return;
+    }
+    final soundTrack = playlistController.previous();
+    if (soundTrack != null) playerController.play(soundTrack);
+  }
 
   @override
   void dispose() {
     playlistController.dispose();
+    playerController.dispose();
     super.dispose();
   }
 
@@ -55,7 +86,10 @@ class PlayerPageState extends State<PlayerPage> {
         children: [
           SizedBox(
             width: 280,
-            child: PlayListPanel(controller: playlistController),
+            child: PlayListPanel(
+              controller: playlistController,
+              onSoundTrackTapped: _playIndex,
+            ),
           ),
           const VerticalDivider(width: 1),
           Expanded(
@@ -65,7 +99,14 @@ class PlayerPageState extends State<PlayerPage> {
                   child: VisualArea(playlistController: playlistController),
                 ),
                 const Divider(height: 1),
-                const SizedBox(height: 96, child: ControlPanel()),
+                SizedBox(
+                  height: 120,
+                  child: ControlPanel(
+                    playerController: playerController,
+                    onNextTapped: _playNext,
+                    onPreviousTapped: _playPrevious,
+                  ),
+                ),
               ],
             ),
           ),
